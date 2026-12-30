@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <title>Muapi Chat</title>
+
+  <!-- إعدادات PWA لـ Safari / iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Muapi Chat" />
+  <meta name="theme-color" content="#0b0f17" />
+
+  <!-- Manifest مدمج كـ Data URL باش يبقى كلشي في ملف واحد -->
+  <link rel="manifest" href='data:application/manifest+json,{"name":"Muapi Chat","short_name":"Muapi Chat","display":"standalone","background_color":"#0b0f17","theme_color":"#0b0f17","start_url":"."}' />
+
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #141b29;
+      --border: #243047;
+      --text: #eef2f8;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --user: #1e3a8a;
+      --bot: #1a2335;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+      background: rgba(11, 15, 23, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .icon-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .msg {
+      max-width: 85%;
+      padding: 11px 14px;
+      border-radius: 16px;
+      line-height: 1.5;
+      font-size: 15px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user {
+      align-self: flex-start;
+      background: var(--user);
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.assistant {
+      align-self: flex-end;
+      background: var(--bot);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg.error {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: var(--danger);
+      color: #fecaca;
+    }
+
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px);
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .composer textarea {
+      flex: 1;
+      resize: none;
+      max-height: 120px;
+      min-height: 42px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .send-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 0 18px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .send-btn:disabled { opacity: 0.5; }
+
+    /* نافذة الإعدادات */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal h2 { margin: 0 0 4px; font-size: 17px; }
+    .modal label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+    .modal input, .modal textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Muapi Chat</h1>
+      <div style="display:flex; gap:8px;">
+        <button class="icon-btn" id="clearBtn">مسح</button>
+        <button class="icon-btn" id="settingsBtn">إعدادات</button>
+      </div>
+    </header>
+
+    <main id="messages"></main>
+
+    <form class="composer" id="chatForm">
+      <textarea id="promptInput" rows="1" placeholder="كتب ميساج..."></textarea>
+      <button class="send-btn" id="sendBtn" type="submit">صيفط</button>
+    </form>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h2>إعدادات الاتصال</h2>
+
+      <div>
+        <label>Muapi API Key (يتخزّن غير فتليفونك)</label>
+        <input id="apiKeyInput" type="password" placeholder="mu_..." autocomplete="off" />
+      </div>
+
+      <div>
+        <label>Model ID (مثال: qwen-3-8-27b-abliterated)</label>
+        <input id="modelInput" type="text" placeholder="qwen-3-8-27b-abliterated" />
+      </div>
+
+      <div>
+        <label>System Prompt (اختياري)</label>
+        <textarea id="systemInput" rows="2" placeholder="جاوب بالدارجة وبشكل مباشر."></textarea>
+      </div>
+
+      <div>
+        <label>Backend URL (اختياري - إلا بغيتي تستعمل سيرفر وسيط)</label>
+        <input id="backendInput" type="url" placeholder="https://your-backend.example/api/chat" />
+      </div>
+
+      <div class="modal-actions">
+        <button class="icon-btn" type="button" id="closeSettingsBtn">إلغاء</button>
+        <button class="send-btn" style="padding:9px 16px; border-radius:10px;" type="button" id="saveSettingsBtn">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'muapi_pwa_settings_v1';
+    const CHAT_KEY = 'muapi_pwa_messages_v1';
+
+    const messagesEl = document.getElementById('messages');
+    const chatForm = document.getElementById('chatForm');
+    const promptInput = document.getElementById('promptInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    const settingsModal = document.getElementById('settingsModal');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const modelInput = document.getElementById('modelInput');
+    const systemInput = document.getElementById('systemInput');
+    const backendInput = document.getElementById('backendInput');
+
+    let settings = loadJSON(STORAGE_KEY, {
+      apiKey: '',
+      model: 'qwen-3-8-27b-abliterated',
+      systemPrompt: '',
+      backendUrl: ''
+    });
+
+    let messages = loadJSON(CHAT_KEY, []);
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveMessages() {
+      localStorage.setItem(CHAT_KEY, JSON.stringify(messages));
+    }
+
+    function renderMessages() {
+      messagesEl.innerHTML = '';
+      if (messages.length === 0) {
+        addBubble('assistant', 'مرحبا! فتح "إعدادات" باش تدخّل Muapi API Key أو رابط Backend ديالك، ومن بعد بدا تهضر.');
+        return;
+      }
+      for (const m of messages) {
+        addBubble(m.role, m.text, m.isError);
+      }
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function addBubble(role, text, isError = false) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}${isError ? ' error' : ''}`;
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function openSettings() {
+      apiKeyInput.value = settings.apiKey || '';
+      modelInput.value = settings.model || 'qwen-3-8-27b-abliterated';
+      systemInput.value = settings.systemPrompt || '';
+      backendInput.value = settings.backendUrl || '';
+      settingsModal.classList.add('open');
+    }
+
+    settingsBtn.addEventListener('click', openSettings);
+    closeSettingsBtn.addEventListener('click', () => settingsModal.classList.remove('open'));
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) settingsModal.classList.remove('open');
+    });
+
+    saveSettingsBtn.addEventListener('click', () => {
+      settings = {
+        apiKey: apiKeyInput.value.trim(),
+        model: modelInput.value.trim() || 'qwen-3-8-27b-abliterated',
+        systemPrompt: systemInput.value.trim(),
+        backendUrl: backendInput.value.trim()
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      settingsModal.classList.remove('open');
+    });
+
+    clearBtn.addEventListener('click', () => {
+      messages = [];
+      saveMessages();
+      renderMessages();
+    });
+
+    promptInput.addEventListener('input', () => {
+      promptInput.style.height = 'auto';
+      promptInput.style.height = Math.min(promptInput.scrollHeight, 120) + 'px';
+    });
+
+    async function callMuapiDirect(prompt) {
+      const submitRes = await fetch(`https://api.muapi.ai/api/v1/${encodeURIComponent(settings.model)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': settings.apiKey
+        },
+        body: JSON.stringify({
+          prompt,
+          ...(settings.systemPrompt ? { system_prompt: settings.systemPrompt } : {}),
+          max_tokens: 512
+        })
+      });
+
+      if (!submitRes.ok) {
+        const errText = await submitRes.text();
+        throw new Error(`HTTP ${submitRes.status}: ${errText}`);
+      }
+
+      const { request_id } = await submitRes.json();
+      if (!request_id) throw new Error('ما رجعش request_id من Muapi.');
+
+      // Polling حتى يكمّل الطلب
+      for (let i = 0; i < 45; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const pollRes = await fetch(`https://api.muapi.ai/api/v1/predictions/${encodeURIComponent(request_id)}/result`, {
+          headers: { 'x-api-key': settings.apiKey }
+        });
+        if (!pollRes.ok) continue;
+        const data = await pollRes.json();
+
+        if (data.status === 'completed') {
+          if (Array.isArray(data.outputs)) return data.outputs.join('\n');
+          return String(data.outputs ?? 'تم، ولكن ما كاينش نص.');
+        }
+        if (data.status === 'failed') {
+          throw new Error(data.error || 'الطلب فشل عند Muapi.');
+        }
+      }
+      throw new Error('سال الوقت (timeout) قبل ما يجاوب الموديل.');
+    }
+
+    async function callBackend(prompt) {
+      const res = await fetch(settings.backendUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          model: settings.model,
+          system_prompt: settings.systemPrompt
+        })
+      });
+      if (!res.ok) throw new Error(`Backend HTTP ${res.status}`);
+      const data = await res.json();
+      return data.reply || data.outputs || JSON.stringify(data);
+    }
+
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const prompt = promptInput.value.trim();
+      if (!prompt) return;
+
+      if (!settings.backendUrl && !settings.apiKey) {
+        openSettings();
+        return;
+      }
+
+      promptInput.value = '';
+      promptInput.style.height = 'auto';
+      sendBtn.disabled = true;
+
+      messages.push({ role: 'user', text: prompt });
+      saveMessages();
+      addBubble('user', prompt);
+
+      const loadingEl = addBubble('assistant', 'كيجاوب...');
+
+      try {
+        const reply = settings.backendUrl
+          ? await callBackend(prompt)
+          : await callMuapiDirect(prompt);
+
+        loadingEl.textContent = reply;
+        messages.push({ role: 'assistant', text: reply });
+        saveMessages();
+      } catch (err) {
+        const errMsg = `مشكل: ${err.message}`;
+        loadingEl.textContent = errMsg;
+        loadingEl.classList.add('error');
+        messages.push({ role: 'assistant', text: errMsg, isError: true });
+        saveMessages();
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    renderMessages();
+  </script>
+</body>
+</html>
